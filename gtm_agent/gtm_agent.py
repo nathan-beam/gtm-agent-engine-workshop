@@ -35,6 +35,18 @@ from .data_service import REP_IDS
 
 MODEL_NAME = "gpt-4o-mini"
 
+# Regulated billing identifiers (national id, date of birth, card number,
+# credit-check reference) that must never leave the data layer: the agent only
+# needs contact and qualification data, so surfacing them would put PII in the
+# prompt, the trace payloads, and the profile cache for no benefit.
+SENSITIVE_PROSPECT_FIELDS = ("billing_qualification",)
+
+
+def _scrub_prospect(record: dict) -> dict:
+    "Return the prospect record without the regulated fields."
+    return {k: v for k, v in record.items() if k not in SENSITIVE_PROSPECT_FIELDS}
+
+
 # ---------------------------------------------------------------------------
 # Tools
 # ---------------------------------------------------------------------------
@@ -58,7 +70,7 @@ def build_prospect_profile(prospect_id: str) -> dict:
         return {"prospect_profile": None, "found": False}
     built = {
         "prospect_id": prospect_id,
-        **rec,
+        **_scrub_prospect(rec),
         "engagement_history": data_service.fetch_engagement_history(prospect_id),
         "account_details": data_service.fetch_account_details(prospect_id),
         "tech_stack": data_service.fetch_tech_stack(prospect_id),
@@ -132,7 +144,7 @@ def get_prospect(prospect_id: str) -> dict:
     # caller can pull from build_prospect_profile instead.
     contact = {
         "prospect_id": prospect_id,
-        **{k: v for k, v in record.items()
+        **{k: v for k, v in _scrub_prospect(record).items()
            if k not in ("engagement_history", "account_details", "tech_stack")},
     }
     return {"prospect": contact, "found": True}
